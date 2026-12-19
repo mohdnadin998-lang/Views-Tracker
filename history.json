@@ -1,7 +1,18 @@
 {
-  "names": ["Chatting Zone", "Twitches", "Memeless"],
-  "updated": "2026-12-19T06:30+05:30",
+  "names": [
+    "Chatting Zone",
+    "Twitches",
+    "Memeless"
+  ],
+  "updated": "2026-12-19T07:33+05:30",
   "entries": [
-    { "date": "2026-12-19", "v": [2405289, 26385, 168262] }
+    {
+      "date": "2026-12-19",
+      "v": [
+        0,
+        26385,
+        168262
+      ]
+    }
   ]
 }
