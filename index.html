@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Channel Views Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef0f7;--bg2:#e2e6f5;--card:rgba(255,255,255,.75);--text:#14162b;--muted:#5d627f;--line:rgba(20,22,43,.1);--c1:#e11d48;--c2:#4f46e5;--c3:#059669;--glow:.18}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0b14;--bg2:#141633;--card:rgba(255,255,255,.06);--text:#f3f4ff;--muted:#9a9fc4;--line:rgba(255,255,255,.1);--c1:#ff4d6d;--c2:#6c8bff;--c3:#2ee6a6;--glow:.45;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.4;background:radial-gradient(900px 500px at 15% -10%,var(--bg2),transparent 60%),var(--bg);background-attachment:fixed}
+main{max-width:640px;margin:0 auto;padding:20px 16px 56px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin:0;color:var(--muted)}
+.upd{font-size:12px;color:var(--c3)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:12px;backdrop-filter:blur(14px)}
+.hero{text-align:center;padding:26px 18px;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,var(--c1),var(--c2),var(--c3),var(--c1));opacity:calc(var(--glow)*.35);filter:blur(60px);animation:spin 18s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hero>*{position:relative}
+.label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em}
+.total{font-size:clamp(44px,13vw,68px);font-weight:800;letter-spacing:-.03em;margin:6px 0;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:5px 12px;border-radius:99px;font-size:13px;font-weight:600;background:var(--line);color:var(--muted)}
+.chip.up{background:color-mix(in srgb,var(--c3) 18%,transparent);color:var(--c3)}
+.ms{margin-top:18px;text-align:left}.ms .row{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar b{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.grid{display:grid;gap:10px;margin-bottom:12px}
+.ch{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--col);border-radius:18px;padding:14px 16px}
+.ch .t{font-weight:700;font-size:15px}.ch .n{font-size:26px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ch .d{font-size:12px;color:var(--muted)}.ch .d.up{color:var(--c3)}
+.sh{height:5px;border-radius:9px;background:var(--line);margin-top:8px;overflow:hidden}.sh b{display:block;height:100%;background:var(--col)}
+.ch svg{width:110px;height:48px}
+.chart{width:100%;height:150px;display:block;margin-top:8px}
+.hist{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.hist .sub{font-size:12px;color:var(--muted)}
+#err{color:var(--c1);text-align:center;font-size:14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Views Tracker</h1><div class="upd" id="upd"></div></header>
+<div class="card hero">
+  <div class="label">Total views · all channels</div>
+  <div class="total" id="total">0</div>
+  <span class="chip" id="delta">Loading…</span>
+  <div class="ms"><div class="row"><span id="msA"></span><span id="msB"></span></div><div class="bar"><b id="msBar"></b></div></div>
+</div>
+<div class="grid" id="grid"></div>
+<div class="card"><div class="label">Total views over time</div><svg class="chart" id="chart" viewBox="0 0 300 150" preserveAspectRatio="none"></svg><div id="chartEmpty" class="label" style="margin-top:8px">Needs at least two days of data.</div></div>
+<div class="card"><div class="label" style="margin-bottom:4px">History</div><div id="hist"></div></div>
+<div id="err"></div>
+</main>
+<script>
+const COL=['var(--c1)','var(--c2)','var(--c3)'],$=id=>document.getElementById(id);
+const fmt=n=>Number(n||0).toLocaleString('en-US'),sign=n=>(n>0?'+':n<0?'−':'')+fmt(Math.abs(n)),sum=e=>e.v.reduce((a,b)=>a+(+b||0),0);
+function countUp(to){const el=$('total');if(matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=fmt(to);return}
+ const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1100);el.textContent=fmt(Math.round(to*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(f)})(t0)}
+function spark(vals,col){const NS='http://www.w3.org/2000/svg',s=document.createElementNS(NS,'svg');s.setAttribute('viewBox','0 0 110 48');if(vals.length<2)return s;
+ const mn=Math.min(...vals),mx=Math.max(...vals),r=(mx-mn)||1,p=document.createElementNS(NS,'polyline');
+ p.setAttribute('points',vals.map((v,i)=>[4+i*(102/(vals.length-1)),42-((v-mn)/r)*34].join(',')).join(' '));
+ ['fill:none','stroke:'+col,'stroke-width:2.5','stroke-linecap:round','stroke-linejoin:round'].forEach(x=>{const[k,v]=x.split(':');p.setAttribute(k,v)});s.appendChild(p);return s}
+function render(h){
+ const s=h.entries.slice().sort((a,b)=>a.date<b.date?-1:1),last=s[s.length-1],prev=s[s.length-2],tot=sum(last);
+ $('upd').textContent=h.updated?'updated '+h.updated.slice(0,16).replace('T',' '):'';
+ countUp(tot);
+ const dl=$('delta');if(!prev){dl.textContent='First entry · '+last.date}else{const d=tot-sum(prev);dl.textContent=sign(d)+' since '+prev.date;dl.className='chip'+(d>0?' up':'')}
+ const steps=[1e4,2.5e4,5e4,1e5,2.5e5,5e5,1e6,2.5e6,5e6,1e7,2.5e7,5e7,1e8],nx=steps.find(x=>x>tot)||tot,pv=[0,...steps].filter(x=>x<=tot).pop()||0;
+ $('msA').textContent=fmt(tot)+' views';$('msB').textContent='Next milestone '+fmt(nx);$('msBar').style.width=Math.max(2,((tot-pv)/(nx-pv))*100)+'%';
+ const g=$('grid');g.textContent='';
+ h.names.forEach((nm,i)=>{const v=+last.v[i]||0,c=document.createElement('div');c.className='ch';c.style.setProperty('--col',COL[i]);
+  const l=document.createElement('div'),t=document.createElement('div');t.className='t';t.textContent=nm;
+  const n=document.createElement('div');n.className='n';n.textContent=fmt(v);
+  const d=document.createElement('div');d.className='d';if(prev){const x=v-(+prev.v[i]||0);d.textContent=sign(x)+' since last';if(x>0)d.className+=' up'}else d.textContent='views';
+  const sh=document.createElement('div');sh.className='sh';const b=document.createElement('b');b.style.width=(tot?v/tot*100:0)+'%';sh.appendChild(b);
+  l.append(t,n,d,sh);const sp=document.createElement('div');sp.appendChild(spark(s.map(e=>+e.v[i]||0),COL[i]));c.append(l,sp);g.appendChild(c)});
+ const svg=$('chart');svg.textContent='';
+ if(s.length>1){$('chartEmpty').style.display='none';const NS='http://www.w3.org/2000/svg',vals=s.map(sum),mn=Math.min(...vals),mx=Math.max(...vals),r=(mx-mn)||1;
+  const pts=vals.map((v,i)=>[10+i*(280/(vals.length-1)),130-((v-mn)/r)*105]),p=document.createElementNS(NS,'polyline');
+  p.setAttribute('points',pts.map(x=>x.join(',')).join(' '));p.setAttribute('fill','none');p.setAttribute('stroke','var(--c2)');p.setAttribute('stroke-width','3');p.setAttribute('vector-effect','non-scaling-stroke');svg.appendChild(p)}
+ else svg.style.display='none';
+ const hs=$('hist');hs.textContent='';s.slice().reverse().forEach(e=>{const r=document.createElement('div');r.className='hist';const a=document.createElement('div');
+  const t=document.createElement('div');t.textContent=e.date+' · '+fmt(sum(e));const sb=document.createElement('div');sb.className='sub';sb.textContent=e.v.map((x,i)=>h.names[i]+' '+fmt(x)).join(' · ');a.append(t,sb);r.appendChild(a);hs.appendChild(r)});
+}
+fetch('history.json?'+Date.now()).then(r=>r.json()).then(render).catch(()=>{$('err').textContent='Could not load history.json'});
+</script>
+</body>
+</html>
